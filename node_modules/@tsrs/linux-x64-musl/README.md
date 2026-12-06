@@ -1,0 +1,8 @@
+# @tsrs/linux-x64-musl
+
+The `linux-x64-musl` binary of [`tsrs`](https://www.npmjs.com/package/tsrs), a Rust port of the
+TypeScript 7 type checker. Do not install this package directly: install `tsrs`, which depends on it
+through `optionalDependencies` and runs it via `tsrs`.
+
+Version 7.1.0-beta.tsrs4 ports microsoft/TypeScript@3e9236361fa9. Licensed under Apache-2.0 as a derivative of
+TypeScript; see `LICENSE` and `NOTICE.txt`.
