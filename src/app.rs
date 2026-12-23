@@ -14,6 +14,9 @@ pub fn configure() -> ApplicationBuilder {
         .with_auth(|auth, _| {
             auth.session::<model::Users<User>>();
         })
+        .with_services(|services| {
+            services.singleton(|_| async { Ok(crate::auth::ApiTokenGuard::new()) });
+        })
         .with_routing(|routing, _| {
             routing
                 .web(routes::web::routes)

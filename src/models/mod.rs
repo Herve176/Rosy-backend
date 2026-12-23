@@ -1,10 +1,12 @@
-mod user;
+mod api_token;
 mod article;
 mod cart;
 mod order;
 mod payment;
+mod user;
 
 
+pub use api_token::ApiToken;
 pub use user::{User, UserFactory};
 pub use article::{Article, ArticleFactory};
 pub use cart::{Cart, CartFactory};

@@ -1,8 +1,9 @@
 // src/repositories/article_repository.rs
 use std::future::Future;
 
-use laravel::model::create;
+use laravel::model::{Fill, create, update};
 use laravel::numeric::Decimal;
+use laravel::validation::Sometimes;
 
 use crate::models::Article;
 
@@ -14,10 +15,22 @@ pub struct NewArticle {
     pub image_url: Option<String>,
 }
 
+#[derive(Fill)]
+#[fills(Article)]
+pub struct ArticleChanges {
+    pub user_id: Sometimes<u64>,
+    pub name: Sometimes<String>,
+    pub description: Sometimes<String>,
+    pub price: Sometimes<Decimal>,
+    pub image_url: Sometimes<Option<String>>,
+}
+
 pub trait ArticleRepository {
     fn list_all(&self) -> impl Future<Output = laravel::Result<Vec<Article>>> + Send;
     fn find_by_id(&self, id: u64) -> impl Future<Output = laravel::Result<Article>> + Send;
     fn insert(&self, input: NewArticle) -> impl Future<Output = laravel::Result<Article>> + Send;
+    fn update_by_id(&self, id: u64, input: ArticleChanges) -> impl Future<Output = laravel::Result<Article>> + Send;
+    fn delete_by_id(&self, id: u64) -> impl Future<Output = laravel::Result<()>> + Send;
 }
 
 pub struct MySqlArticleRepository;
@@ -40,5 +53,15 @@ impl ArticleRepository for MySqlArticleRepository {
             image_url: input.image_url,
         })
         .await
+    }
+
+    async fn update_by_id(&self, id: u64, input: ArticleChanges) -> laravel::Result<Article> {
+        let mut article = Article::find_or_fail(id).await?;
+        update!(article { ..input }).await?;
+        Ok(article)
+    }
+
+    async fn delete_by_id(&self, id: u64) -> laravel::Result<()> {
+        Article::find_or_fail(id).await?.delete().await
     }
 }

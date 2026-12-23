@@ -17,6 +17,34 @@ Laravel for Rust is a full-stack web framework built for ambitious applications.
 
 Laravel is accessible, powerful, and provides tools required for large, robust applications.
 
+## Store API
+
+The API is mounted at `/api`. Register with `POST /api/users` using `name`, `email`, and `password`, or sign in with `POST /api/login` using `email` and `password`. Both return a bearer token. Send it on protected requests as `Authorization: Bearer <token>`.
+
+Authenticated user endpoints:
+
+- `GET /api/users/me` and `PATCH /api/users/me` for the current profile
+- `POST /api/logout` to revoke the current token when supplied; it also succeeds without a token
+
+Authenticated cart endpoints:
+
+- `GET /api/carts` and `POST /api/carts` (`article_id`, `quantity`)
+- `GET`, `PUT`, `PATCH`, and `DELETE /api/carts/{id}`
+
+Authenticated order endpoints:
+
+- `GET /api/orders`
+- `POST /api/orders` (`cart_id`, `payment_method`, optional `notes`)
+- `GET /api/orders/{id}`
+
+Authenticated payment endpoints:
+
+- `GET /api/payments`
+- `POST /api/payments` (`order_id`, optional `comments`)
+- `GET /api/payments/{id}`
+
+Cart prices and order/payment amounts are calculated from stored data. Order and payment statuses are set by the server; a newly created payment remains `pending`. Payment processing is not integrated.
+
 ## Learning Laravel
 
 Laravel for Rust has extensive and thorough [documentation](https://laravel.com/rust/docs), making it a breeze to get started with the framework. If you're new to Laravel for Rust, start with the [installation guide](https://laravel.com/rust/docs/installation).
