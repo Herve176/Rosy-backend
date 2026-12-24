@@ -1,0 +1,8 @@
+.git
+.idea
+.env
+.env.*
+**/target
+node_modules
+public/build
+npm-debug.log*

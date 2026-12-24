@@ -1,0 +1,39 @@
+services:
+  app:
+    image: rosy-backend:local
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - '8080:8080'
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      APP_ENV: ${APP_ENV:-local}
+      APP_DEBUG: ${APP_DEBUG:-false}
+      APP_URL: ${APP_URL:-http://localhost:8080}
+      DB_CONNECTION: mysql
+      DATABASE_URL: mysql://${MYSQL_USER:-rosy_app}:${MYSQL_PASSWORD:-rosy_local_password}@mysql:3306/${MYSQL_DATABASE:-laravelrosy}
+      SERVER_HOST: 0.0.0.0
+      SERVER_PORT: '8080'
+    command: ['sh', '-c', './rosy-backend migrate --force && exec ./rosy-backend']
+
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-laravelrosy}
+      MYSQL_USER: ${MYSQL_USER:-rosy_app}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-rosy_local_password}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rosy_local_root_password}
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ['CMD-SHELL', 'mysqladmin ping --host=127.0.0.1 --user=root --password="$${MYSQL_ROOT_PASSWORD}" --silent']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+volumes:
+  mysql_data:
