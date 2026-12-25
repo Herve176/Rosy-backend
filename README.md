@@ -17,6 +17,26 @@ Laravel for Rust is a full-stack web framework built for ambitious applications.
 
 Laravel is accessible, powerful, and provides tools required for large, robust applications.
 
+## Catalogue deployment
+
+Run `cargo test --locked` to exercise API requests against in-memory SQLite. The production binary uses MySQL. The ARM image workflow runs these tests before publishing.
+
+Apply migrations before starting the new binary. The repository's Compose app command runs `./rosy-backend migrate --force` on startup. A standalone container needs the migration command separately. The migration adds `users.is_admin` with a default of false for existing and new accounts.
+
+To grant access, verify the intended account ID and email with the owner, then use a trusted MySQL session. Replace both example values and confirm exactly one row changed.
+
+```sql
+UPDATE users SET is_admin = TRUE WHERE id = 123 AND email = 'owner@example.invalid';
+```
+
+Set the same flag to false to revoke access. Registration and profile updates cannot grant this permission. Sign-in and `GET /api/users/me` return the flag. Customer sign-in remains available.
+
+- Public catalogue reads use `GET /api/articles` and `GET /api/articles/{id}`. All stored articles are listed.
+- Only administrators can create, replace, patch or delete articles. Creation uses the authenticated account as owner. Client-supplied ownership fields are ignored.
+- Send `name`, `description`, `price` (for example `"25.50"`) and an optional `image_url` on creation. Send `Accept: application/json` and a bearer token for writes.
+
+Cloudflare Access can intercept requests before the API receives them. Verify anonymous catalogue reads return JSON and that browser preflight requests reach the API. A Cloudflare sign-in redirect cannot be resolved by changing API CORS headers.
+
 ## Store API
 
 The API is mounted at `/api`. Register with `POST /api/users` using `name`, `email`, and `password`, or sign in with `POST /api/login` using `email` and `password`. Both return a bearer token. Send it on protected requests as `Authorization: Bearer <token>`.

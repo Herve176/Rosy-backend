@@ -18,7 +18,6 @@ pub struct NewArticle {
 #[derive(Fill)]
 #[fills(Article)]
 pub struct ArticleChanges {
-    pub user_id: Sometimes<u64>,
     pub name: Sometimes<String>,
     pub description: Sometimes<String>,
     pub price: Sometimes<Decimal>,

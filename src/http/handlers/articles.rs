@@ -1,4 +1,4 @@
-// src/http/handlers/articles.rs
+use laravel::auth::Authenticated;
 use laravel::http::NoContent;
 use laravel::numeric::Decimal;
 use laravel::prelude::*;
@@ -12,28 +12,26 @@ use crate::services::article_service::ArticleService;
 #[laravel::input]
 #[validate(anyone)]
 pub struct StoreArticle {
-    #[validate(required, exists(User::id))]
-    pub user_id: u64,
     #[validate(required, max_length(255))]
     pub name: String,
     #[validate(required)]
     pub description: String,
     #[validate(required, decimal(2), min_value(0))]
     pub price: Decimal,
+    #[validate(max_length(255))]
     pub image_url: Option<String>,
 }
 
 #[laravel::input]
 #[validate(anyone)]
 pub struct PatchArticle {
-    #[validate(required, exists(User::id))]
-    pub user_id: Sometimes<u64>,
     #[validate(required, max_length(255))]
     pub name: Sometimes<String>,
     #[validate(required)]
     pub description: Sometimes<String>,
     #[validate(required, decimal(2), min_value(0))]
     pub price: Sometimes<Decimal>,
+    #[validate(max_length(255))]
     pub image_url: Sometimes<Option<String>>,
 }
 
@@ -51,15 +49,9 @@ pub async fn show(Params(id): Params<u64>) -> laravel::Result<Json<Article>> {
     Ok(Json(article))
 }
 
-pub async fn store(Valid(input): Valid<StoreArticle>) -> laravel::Result<Json<Article>> {
+pub async fn store(user: Authenticated<User>, Valid(input): Valid<StoreArticle>) -> laravel::Result<Json<Article>> {
     let article = service()
-        .create(
-            input.user_id,
-            input.name,
-            input.description,
-            input.price,
-            input.image_url,
-        )
+        .create(user.id, input.name, input.description, input.price, input.image_url)
         .await?;
 
     Ok(Json(article))
@@ -70,7 +62,6 @@ pub async fn replace(Params(id): Params<u64>, Valid(input): Valid<StoreArticle>)
         .update(
             id,
             ArticleChanges {
-                user_id: Sometimes::Present(input.user_id),
                 name: Sometimes::Present(input.name),
                 description: Sometimes::Present(input.description),
                 price: Sometimes::Present(input.price),
@@ -87,7 +78,6 @@ pub async fn update(Params(id): Params<u64>, Valid(input): Valid<PatchArticle>) 
         .update(
             id,
             ArticleChanges {
-                user_id: input.user_id,
                 name: input.name,
                 description: input.description,
                 price: input.price,

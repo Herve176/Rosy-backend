@@ -45,7 +45,6 @@ impl<R: ArticleRepository> ArticleService<R> {
 
     pub async fn update(&self, id: u64, input: ArticleChanges) -> laravel::Result<Article> {
         let ArticleChanges {
-            user_id,
             name,
             description,
             price,
@@ -60,7 +59,6 @@ impl<R: ArticleRepository> ArticleService<R> {
             .update_by_id(
                 id,
                 ArticleChanges {
-                    user_id,
                     name,
                     description,
                     price,

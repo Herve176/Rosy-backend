@@ -5,6 +5,7 @@ use serde_json::json;
 
 use crate::auth::ApiTokenGuard;
 use crate::http::handlers::{carts, orders, payments, users};
+use crate::http::middleware::require_admin;
 use crate::routes::controller;
 
 pub fn routes(route: &mut Router) {
@@ -17,6 +18,7 @@ pub fn routes(route: &mut Router) {
     controller::routes(route);
 
     route.middleware(Authenticate::via::<ApiTokenGuard>()).group(|route| {
+        route.middleware(require_admin).group(controller::writes);
         route.get("/users/me", users::show);
         route.patch("/users/me", users::update);
         route.get("/carts", carts::index);

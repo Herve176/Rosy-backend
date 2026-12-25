@@ -33,6 +33,7 @@ impl UserRepository for MySqlUserRepository {
         create!(User {
             name: input.name.trim().to_owned(),
             email: input.email,
+            is_admin: false,
             password: input.password,
         })
         .await

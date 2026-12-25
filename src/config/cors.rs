@@ -9,7 +9,7 @@ fn cors() -> Cors {
         methods: Allowed::Any,
         origins: Allowed::Any,
         origin_patterns: Vec::new(),
-        headers: Allowed::Any,
+        headers: Allowed::only(["accept", "content-type", "authorization", "x-requested-with"]),
         exposed_headers: Vec::new(),
         max_age: Some(0.seconds().into()),
         credentials: false,
