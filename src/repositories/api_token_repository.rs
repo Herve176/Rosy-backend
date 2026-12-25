@@ -16,6 +16,7 @@ pub trait ApiTokenRepository {
     ) -> impl Future<Output = laravel::Result<()>> + Send;
     fn find_by_token_id(&self, token_id: String) -> impl Future<Output = laravel::Result<Option<ApiToken>>> + Send;
     fn revoke(&self, user_id: u64, token_id: String) -> impl Future<Output = laravel::Result<()>> + Send;
+    fn delete_expired(&self, now: Timestamp) -> impl Future<Output = laravel::Result<()>> + Send;
 }
 
 pub struct MySqlApiTokenRepository;
@@ -47,6 +48,11 @@ impl ApiTokenRepository for MySqlApiTokenRepository {
             .filter(ApiToken::user_id.eq(user_id) & ApiToken::token_id.eq(token_id))
             .delete()
             .await?;
+        Ok(())
+    }
+
+    async fn delete_expired(&self, now: Timestamp) -> laravel::Result<()> {
+        ApiToken::query().filter(ApiToken::expires_at.le(now)).delete().await?;
         Ok(())
     }
 }

@@ -2,6 +2,7 @@ use laravel::auth::Authenticated;
 use laravel::prelude::*;
 
 use crate::models::{Order, User};
+use crate::repositories::article_repository::MySqlArticleRepository;
 use crate::repositories::cart_repository::MySqlCartRepository;
 use crate::repositories::order_repository::MySqlOrderRepository;
 use crate::services::order_service::OrderService;
@@ -16,8 +17,8 @@ pub struct StoreOrder {
     pub notes: Option<String>,
 }
 
-fn service() -> OrderService<MySqlOrderRepository, MySqlCartRepository> {
-    OrderService::new(MySqlOrderRepository, MySqlCartRepository)
+fn service() -> OrderService<MySqlOrderRepository, MySqlCartRepository, MySqlArticleRepository> {
+    OrderService::new(MySqlOrderRepository, MySqlCartRepository, MySqlArticleRepository)
 }
 
 pub async fn index(user: Authenticated<User>) -> laravel::Result<Json<Vec<Order>>> {

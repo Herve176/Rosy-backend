@@ -5,6 +5,7 @@ use crate::http::handlers::articles;
 pub fn routes(route: &mut Router) {
     route.get("/articles", articles::index);
     route.get("/articles/{id}", articles::show);
+    route.get("/images/products/{filename}", articles::show_image);
 }
 
 pub fn writes(route: &mut Router) {
@@ -12,4 +13,6 @@ pub fn writes(route: &mut Router) {
     route.put("/articles/{id}", articles::replace);
     route.patch("/articles/{id}", articles::update);
     route.delete("/articles/{id}", articles::destroy);
+    route.post("/articles/{id}/image", articles::upload_image);
+    route.delete("/articles/{id}/image", articles::delete_image);
 }

@@ -1,8 +1,10 @@
 use laravel::auth::Authenticated;
 use laravel::http::NoContent;
+use laravel::http::UploadedFile;
 use laravel::numeric::Decimal;
 use laravel::prelude::*;
 use laravel::validation::Sometimes;
+use std::path::Path;
 
 use crate::models::Article;
 use crate::models::User;
@@ -33,6 +35,13 @@ pub struct PatchArticle {
     pub price: Sometimes<Decimal>,
     #[validate(max_length(255))]
     pub image_url: Sometimes<Option<String>>,
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct UploadArticleImage {
+    #[validate(required, image)]
+    pub image: UploadedFile,
 }
 
 fn service() -> ArticleService<MySqlArticleRepository> {
@@ -92,4 +101,31 @@ pub async fn update(Params(id): Params<u64>, Valid(input): Valid<PatchArticle>) 
 pub async fn destroy(Params(id): Params<u64>) -> laravel::Result<NoContent> {
     service().delete(id).await?;
     Ok(NoContent)
+}
+
+pub async fn upload_image(
+    Params(id): Params<u64>,
+    Valid(input): Valid<UploadArticleImage>,
+) -> laravel::Result<Json<Article>> {
+    Ok(Json(service().upload_image(id, input.image).await?))
+}
+
+pub async fn delete_image(Params(id): Params<u64>) -> laravel::Result<Json<Article>> {
+    Ok(Json(service().delete_image(id).await?))
+}
+
+pub async fn show_image(Params(filename): Params<String>) -> laravel::Result<laravel::http::File> {
+    if !crate::services::article_service::is_product_image_filename(&filename) {
+        return Err(laravel::abort_with(404, "Not found."));
+    }
+
+    let app_config = laravel::config();
+    let config = app_config.section::<crate::config::product_images::ProductImages>();
+    let content_type = match filename.rsplit_once('.').map(|(_, extension)| extension) {
+        Some("jpg") => "image/jpeg",
+        Some("png") => "image/png",
+        Some("webp") => "image/webp",
+        _ => return Err(laravel::abort_with(404, "Not found.")),
+    };
+    Ok(laravel::http::File::new(Path::new(&config.storage_path).join(filename)).content_type(content_type))
 }

@@ -23,6 +23,7 @@ impl<R: CartRepository, A: ArticleRepository> CartService<R, A> {
     }
 
     pub async fn create(&self, user_id: u64, article_id: u64, quantity: i32) -> laravel::Result<Cart> {
+        validate_quantity(quantity)?;
         let total_price = self.total_price(article_id, quantity).await?;
         self.repo.create(user_id, article_id, quantity, total_price).await
     }
@@ -37,6 +38,7 @@ impl<R: CartRepository, A: ArticleRepository> CartService<R, A> {
         let cart = self.repo.find_for_user(user_id, id).await?;
         let article_id = article_id.unwrap_or(cart.article_id);
         let quantity = quantity.unwrap_or(cart.quantity);
+        validate_quantity(quantity)?;
         let total_price = self.total_price(article_id, quantity).await?;
 
         self.repo.update(user_id, id, article_id, quantity, total_price).await
@@ -50,4 +52,12 @@ impl<R: CartRepository, A: ArticleRepository> CartService<R, A> {
         let article = self.articles.find_by_id(article_id).await?;
         Ok(article.price * Decimal::from(quantity))
     }
+}
+
+fn validate_quantity(quantity: i32) -> laravel::Result<()> {
+    if quantity <= 0 {
+        return Err(laravel::abort_with(422, "Quantity must be greater than zero."));
+    }
+
+    Ok(())
 }

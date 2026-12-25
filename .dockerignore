@@ -6,3 +6,12 @@
 node_modules
 public/build
 npm-debug.log*
+storage/app/product-images
+storage/logs
+*.log
+*.bak
+*.dump
+*.sql.gz
+*.backup
+database/backups
+backups

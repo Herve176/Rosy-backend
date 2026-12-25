@@ -5,10 +5,9 @@ mod order;
 mod payment;
 mod user;
 
-
 pub use api_token::ApiToken;
-pub use user::{User, UserFactory};
 pub use article::{Article, ArticleFactory};
 pub use cart::{Cart, CartFactory};
 pub use order::{Order, OrderFactory};
 pub use payment::{Payment, PaymentFactory};
+pub use user::{User, UserFactory};

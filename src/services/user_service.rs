@@ -2,6 +2,7 @@ use laravel::hash::{self, Password};
 use laravel::time::{Dates, ToSpan};
 use laravel::validation::Sometimes;
 
+use crate::config::api_tokens::ApiTokenLifetimes;
 use crate::models::User;
 use crate::repositories::api_token_repository::ApiTokenRepository;
 use crate::repositories::user_repository::{NewUser, UserChanges, UserRepository};
@@ -22,7 +23,7 @@ impl<U: UserRepository, T: ApiTokenRepository> UserService<U, T> {
         }
 
         let user = self.users.create(NewUser { name, email, password }).await?;
-        let token = self.issue_token(user.id).await?;
+        let token = self.issue_token(&user).await?;
 
         Ok((user, token))
     }
@@ -35,7 +36,7 @@ impl<U: UserRepository, T: ApiTokenRepository> UserService<U, T> {
             return Err(laravel::abort_with(401, "Invalid email or password."));
         }
 
-        let token = self.issue_token(user.id).await?;
+        let token = self.issue_token(&user).await?;
         Ok((user, token))
     }
 
@@ -63,14 +64,30 @@ impl<U: UserRepository, T: ApiTokenRepository> UserService<U, T> {
         self.tokens.revoke(user_id, token_id).await
     }
 
-    async fn issue_token(&self, user_id: u64) -> laravel::Result<String> {
+    async fn issue_token(&self, user: &User) -> laravel::Result<String> {
+        let app_config = laravel::config();
+        let lifetimes = app_config.section::<ApiTokenLifetimes>();
+        let ttl_hours = if user.is_admin {
+            lifetimes.admin_ttl_hours
+        } else {
+            lifetimes.customer_ttl_hours
+        };
+        if ttl_hours == 0 {
+            return Err(laravel::abort_with(
+                500,
+                "API token lifetimes must be greater than zero.",
+            ));
+        }
+
+        self.tokens.delete_expired(laravel::now().timestamp()).await?;
+
         let token_id = laravel::str::uuid().to_string();
         let secret = laravel::str::random(48);
         let token_hash = hash::make(&secret).await?;
-        let expires_at = laravel::now().plus(30.days()).timestamp();
+        let expires_at = laravel::now().plus(i64::from(ttl_hours).hours()).timestamp();
 
         self.tokens
-            .create(user_id, token_id.clone(), token_hash, expires_at)
+            .create(user.id, token_id.clone(), token_hash, expires_at)
             .await?;
 
         Ok(format!("{token_id}.{secret}"))

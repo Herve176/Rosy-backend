@@ -1,82 +1,183 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Rosy Rust Backend
 
-## About Laravel
+Rosy is a JSON API for the customer catalogue, administrator article management, carts, orders, and payment records. It is built with Laravel for Rust 0.2 and serves both the Rosy customer Angular application and the administration dashboard.
 
-Laravel for Rust is a full-stack web framework built for ambitious applications. We believe building software should be a productive, rewarding experience from day one. Laravel gives you everything you need out of the box by handling the foundational pieces of modern web development, such as:
+## API overview
 
-- [Simple, fast routing engine](https://laravel.com/rust/docs/routing).
-- Modern frontends in React or Vue with [Inertia](https://laravel.com/rust/docs/inertia).
-- Expressive [request validation](https://laravel.com/rust/docs/validation).
-- Multiple back-ends for [session](https://laravel.com/rust/docs/session) and [cache](https://laravel.com/rust/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/rust/docs/models).
-- Database agnostic [schema migrations](https://laravel.com/rust/docs/migrations).
-- [Robust background job processing](https://laravel.com/rust/docs/queues).
-- [Concurrent task management](https://laravel.com/rust/docs/tasks).
-- [Durable, fault-tolerant workflows](https://laravel.com/rust/docs/workflows).
-- [Real-time event broadcasting](https://laravel.com/rust/docs/broadcasting).
+- Production API base URL: [`https://rosy.douxtelecom.com/api`](https://rosy.douxtelecom.com/api)
+- Local API base URL: `http://localhost:8080/api`
+- Public deployment health check: `GET /api/version` (returns the Laravel for Rust version; used by deployment health checks)
+- All request and response bodies use JSON except multipart image uploads and public image responses.
+- API amounts and prices are decimal strings, for example `"25.50"`. Do not convert them to JavaScript `Number` for arithmetic.
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+### Authentication and authorization
 
-## Catalogue deployment
+Registration (`POST /api/users`) and login (`POST /api/login`) return `{ "user": User, "token": "id.secret" }`. Send the returned token on protected API requests:
 
-Run `cargo test --locked` to exercise API requests against in-memory SQLite. The production binary uses MySQL. The ARM image workflow runs these tests before publishing.
-
-Apply migrations before starting the new binary. The repository's Compose app command runs `./rosy-backend migrate --force` on startup. A standalone container needs the migration command separately. The migration adds `users.is_admin` with a default of false for existing and new accounts.
-
-To grant access, verify the intended account ID and email with the owner, then use a trusted MySQL session. Replace both example values and confirm exactly one row changed.
-
-```sql
-UPDATE users SET is_admin = TRUE WHERE id = 123 AND email = 'owner@example.invalid';
+```http
+Authorization: Bearer <id.secret>
 ```
 
-Set the same flag to false to revoke access. Registration and profile updates cannot grant this permission. Sign-in and `GET /api/users/me` return the flag. Customer sign-in remains available.
+Tokens are opaque bearer credentials. The secret is generated from operating-system randomness, stored as a bcrypt hash, and never included in the token table's JSON representation. Existing token rows remain valid until their stored expiration or revocation; changing the lifetime environment variables does not invalidate them.
 
-- Public catalogue reads use `GET /api/articles` and `GET /api/articles/{id}`. All stored articles are listed.
-- Only administrators can create, replace, patch or delete articles. Creation uses the authenticated account as owner. Client-supplied ownership fields are ignored.
-- Send `name`, `description`, `price` (for example `"25.50"`) and an optional `image_url` on creation. Send `Accept: application/json` and a bearer token for writes.
+Customer tokens default to 168 hours (7 days); administrator tokens default to 8 hours. An administrator's role is read from the database on each authenticated request. Registration/profile input cannot set `is_admin`; administrator access must be granted or removed through a trusted database operation. The HTTP API has no public role-management endpoint.
 
-Cloudflare Access can intercept requests before the API receives them. Verify anonymous catalogue reads return JSON and that browser preflight requests reach the API. A Cloudflare sign-in redirect cannot be resolved by changing API CORS headers.
+Logout is `POST /api/logout`. It revokes the presented token and returns `204`; without a valid token it keeps the existing successful `204` behavior. Expired tokens are rejected and deleted when presented. Expired rows are also purged when a new token is issued.
 
-## Store API
+### Endpoints
 
-The API is mounted at `/api`. Register with `POST /api/users` using `name`, `email`, and `password`, or sign in with `POST /api/login` using `email` and `password`. Both return a bearer token. Send it on protected requests as `Authorization: Bearer <token>`.
+| Method | Path | Access | Behavior / input |
+| --- | --- | --- | --- |
+| GET | `/api/version` | Public | Deployment health check: `{ "laravel": "..." }`. |
+| POST | `/api/users` | Public; 5/minute | Register with `name`, `email`, `password`. |
+| POST | `/api/login` | Public; 5/minute | Sign in with `email`, `password`. |
+| POST | `/api/logout` | Optional bearer; 10/minute | Revoke the current bearer token. |
+| GET | `/api/articles` | Public | List all stored articles. |
+| GET | `/api/articles/{id}` | Public | Read one article. |
+| POST | `/api/articles` | Administrator | Create with `name`, `description`, `price`, optional `image_url`. Owner is the authenticated administrator. |
+| PUT | `/api/articles/{id}` | Administrator | Replace article fields using the create fields. |
+| PATCH | `/api/articles/{id}` | Administrator | Partially update `name`, `description`, `price`, and/or `image_url`. |
+| DELETE | `/api/articles/{id}` | Administrator | Delete an article. |
+| POST | `/api/articles/{id}/image` | Administrator | Multipart upload using the `image` field; returns the updated article. |
+| DELETE | `/api/articles/{id}/image` | Administrator | Clear the article image URL and remove its managed image when no article references it. |
+| GET | `/api/images/products/{filename}` | Public | Retrieve a stored JPEG, PNG, or WebP image. |
+| GET | `/api/users/me` | Bearer | Read the current user. |
+| PATCH | `/api/users/me` | Bearer | Update `name` and/or `email`. |
+| GET | `/api/carts` | Bearer | List the current user's cart rows. |
+| POST | `/api/carts` | Bearer | Add a row using `article_id` and positive `quantity`. |
+| GET | `/api/carts/{id}` | Owner | Read a cart row. |
+| PUT | `/api/carts/{id}` | Owner | Replace the cart row using `article_id` and `quantity`. |
+| PATCH | `/api/carts/{id}` | Owner | Update `article_id` and/or `quantity`. |
+| DELETE | `/api/carts/{id}` | Owner | Delete a cart row. |
+| GET | `/api/orders` | Bearer | List the current user's orders. |
+| POST | `/api/orders` | Bearer | Create an order from `cart_id`, `payment_method`, and optional `notes`. |
+| GET | `/api/orders/{id}` | Owner | Read an order. |
+| GET | `/api/payments` | Bearer | List payments belonging to the current user's orders. |
+| POST | `/api/payments` | Bearer | Create one pending payment record using `order_id` and optional `comments`. Amount and payment method come from the order. |
+| GET | `/api/payments/{id}` | Owner | Read a payment. |
 
-Authenticated user endpoints:
+`User` responses contain `id`, `name`, `email`, `is_admin`, `email_verified_at`, and timestamps. Password and remember-token fields are not serialized.
 
-- `GET /api/users/me` and `PATCH /api/users/me` for the current profile
-- `POST /api/logout` to revoke the current token when supplied; it also succeeds without a token
+`Article` responses contain `id`, `user_id`, `name`, `description`, `price`, `image_url`, `published_at`, and timestamps. `Cart` responses contain `id`, `user_id`, `article_id`, `quantity`, `total_price`, and timestamps. `Order` responses contain `id`, `user_id`, `cart_id`, `status`, `payment_method`, `total_amount`, optional `notes`, and timestamps. `Payment` responses contain `id`, `order_id`, `payment_method`, `amount`, `currency`, `status`, `comments`, and timestamps. Monetary values are serialized as decimal strings.
 
-Authenticated cart endpoints:
+### Validation and errors
 
-- `GET /api/carts` and `POST /api/carts` (`article_id`, `quantity`)
-- `GET`, `PUT`, `PATCH`, and `DELETE /api/carts/{id}`
+- Invalid or missing input returns `422` with field-specific validation errors.
+- Missing/invalid/expired authentication returns `401`; an authenticated non-administrator attempting article writes receives `403`.
+- A resource not found for the authenticated owner returns `404`, preventing cross-user reads.
+- A second order for the same cart or payment record for the same order returns `409`.
+- Image content/dimension failures return `422`, image size failures return `413`, and an unknown image name returns `404`.
+- Rate-limited requests return `429`; other framework errors retain their HTTP status and JSON error response.
 
-Authenticated order endpoints:
+The server controls article prices, cart totals, order totals, payment amount, and payment status. Checkout refreshes the cart total from the article's current database price. An order is unique per cart and a payment record is unique per order. No real payment provider or payment status transition is implemented.
 
-- `GET /api/orders`
-- `POST /api/orders` (`cart_id`, `payment_method`, optional `notes`)
-- `GET /api/orders/{id}`
+### Article publication
 
-Authenticated payment endpoints:
+`published_at` exists in the article table, but current public list/detail queries do not filter it, and current article inputs do not set it. Consequently, rows with `published_at = NULL` are currently returned publicly. Do not treat this field as a functioning draft/publish gate. A future dashboard workflow should expose an explicit administrator-only publish/unpublish action that sets/clears `published_at`; introducing a public filter would hide existing unpublished rows and must be treated as a documented API behavior change.
 
-- `GET /api/payments`
-- `POST /api/payments` (`order_id`, optional `comments`)
-- `GET /api/payments/{id}`
+## CORS, tokens, and reverse proxies
 
-Cart prices and order/payment amounts are calculated from stored data. Order and payment statuses are set by the server; a newly created payment remains `pending`. Payment processing is not integrated.
+Configure these values in the runtime environment (not in Rust source):
 
-## Learning Laravel
+```dotenv
+CORS_ALLOWED_ORIGINS=https://shop.example.com,https://admin.example.com
+API_TOKEN_TTL_HOURS=168
+ADMIN_TOKEN_TTL_HOURS=8
+PUBLIC_BASE_URL=https://rosy.douxtelecom.com
+```
 
-Laravel for Rust has extensive and thorough [documentation](https://laravel.com/rust/docs), making it a breeze to get started with the framework. If you're new to Laravel for Rust, start with the [installation guide](https://laravel.com/rust/docs/installation).
+`CORS_ALLOWED_ORIGINS` accepts a comma-separated list of exact HTTP origins (scheme, hostname, optional port; no wildcard, path, credentials, query, or fragment). Production entries must use HTTPS. There is no unrestricted production default: when unset, production allows no cross-origin browser origins. Local/test environments default to `http://localhost:4200` and `http://localhost:4201`. CORS allows `Authorization` and `Content-Type`, supports browser preflight, and keeps credentialed CORS disabled. Angular clients should send bearer tokens and should not use cookie credentials.
 
-## Code of Conduct
+`API_TOKEN_TTL_HOURS` and `ADMIN_TOKEN_TTL_HOURS` must be integers from 1 through 87,600 (ten years). New token lifetime is selected using the account's administrator flag at issue time. The existing bcrypt token hashes and expiration timestamps remain compatible.
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+Registration and login are already throttled at 5 requests/minute and logout at 10/minute. Laravel ignores forwarded headers unless the request peer is trusted. `TRUSTED_PROXIES` is an optional comma-separated set of proxy IP addresses/CIDRs; it is empty by default. With no trusted proxy, forwarded-header spoofing is prevented, but every request arriving through the same Nginx/Docker proxy shares its proxy IP rate-limit bucket.
 
-## Security Vulnerabilities
+For useful per-client rate limits behind Cloudflare Tunnel and Nginx:
 
-Please review [our security policy](https://github.com/laravel/rust/security/policy) on how to report security vulnerabilities.
+1. Configure Nginx's real-IP module to trust only the actual `cloudflared` peer and Cloudflare's published proxy networks as appropriate, and use Cloudflare's client-IP header only from those trusted sources.
+2. Overwrite (do not blindly append to) incoming `X-Forwarded-For` with the resolved `$remote_addr`, and set the forwarded host/protocol headers deliberately.
+3. Set `TRUSTED_PROXIES` to the exact address/CIDR from which the API container receives Nginx traffic. Do not use `*` unless the API listener is network-isolated so only that proxy can connect.
+4. Keep direct access to the application port restricted to the proxy path.
+
+The repository does not contain the deployed Nginx or Cloudflare configuration, so the actual proxy peer addresses and path policies must be confirmed on the host. Do not trust `CF-Connecting-IP` or arbitrary client-supplied forwarding headers directly in the application.
+
+Cloudflare Access or another edge policy must allow browser preflight and public API/image reads to reach the origin without an HTML login redirect. In particular, keep `/api/images/products/*` publicly readable and do not require browser cookies for bearer-protected API calls. Authorization remains enforced by this backend.
+
+## Product image storage
+
+Product image uploads accept one multipart file named `image`. The application validates recognized JPEG/PNG/WebP bytes, decodes the image, checks dimensions, generates a random filename, saves it outside the public webroot, then updates `articles.image_url`. A failed article update removes the newly written file. Replacement saves the new image before switching the article URL; old unreferenced images are removed safely, and old orphaned generated files are swept after a 24-hour grace period. Image bytes are never stored in MySQL.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `PRODUCT_IMAGE_STORAGE_PATH` | `storage/app/product-images` | Writable persistent directory inside the application container. |
+| `PRODUCT_IMAGE_MAX_SIZE_MB` | `5` | Per-image maximum; currently constrained to `1..=16` MB by framework multipart limits. |
+| `PRODUCT_IMAGE_MAX_WIDTH` | `4096` | Maximum decoded image width in pixels. |
+| `PRODUCT_IMAGE_MAX_HEIGHT` | `4096` | Maximum decoded image height in pixels. |
+| `PUBLIC_BASE_URL` | `http://localhost:8080` | Public site origin used to construct `image_url`. Use the API's public HTTPS origin in production. |
+| `PRODUCT_IMAGE_STORAGE_HOST_PATH` | `./storage/app` in Compose | Host directory mounted at `/app/storage/app`. |
+
+On the Raspberry Pi, mount the existing `/srv/storage/rosy/app` at `/app/storage/app`; set `PRODUCT_IMAGE_STORAGE_HOST_PATH=/srv/storage/rosy/app`. Ensure the directory and `product-images` subdirectory are writable by the runtime user (UID `10001`). Include `/srv/storage/rosy/app/product-images/` in persistent backups and test restores. The Docker build excludes local uploaded images and logs.
+
+If Cloudflare Access is enabled, add a public/bypass path policy for `/api/images/products/*`; ensure the public URL resolves to the same API origin and is not redirected to an access login page. Keep cache behavior appropriate for generated immutable filenames.
+
+## Local development and tests
+
+Copy `.env.example` to `.env`, replace local-only database passwords, and start the local MySQL/API stack:
+
+```sh
+docker compose up --build
+```
+
+The app container runs migrations before starting. The Compose defaults are for local development only. For direct Rust development, run the app with its environment configured and build the frontend using `npm ci && npm run build`.
+
+Tests use the framework's isolated in-memory SQLite database:
+
+```sh
+cargo fmt --check
+cargo test --locked
+cargo clippy --all-targets --locked
+npm run types:check
+npm run check
+```
+
+The workflow builds/publishes a `linux/arm64` image after running `cargo test --locked`. No production Raspberry Pi database or MySQL-specific migration run was performed as part of this change.
+
+## Docker deployment, migrations, and rollback
+
+The runtime container runs as UID `10001`; grant it access to the configured persistent image mount. Set production variables in the deployment environment, including `APP_ENV=production`, `APP_DEBUG=false`, explicit HTTPS `CORS_ALLOWED_ORIGINS`, `PUBLIC_BASE_URL`, and a carefully verified `TRUSTED_PROXIES` value. The included Compose file maps `PRODUCT_IMAGE_STORAGE_HOST_PATH` to `/app/storage/app`; confirm the production deployment uses the same mapping before rollout.
+
+New forward migrations widen cart/order/payment monetary columns to `DECIMAL(20,2)` and add unique indexes on `orders.cart_id` and `payments.order_id`. Before deploying, check the existing database for duplicate checkout records:
+
+```sql
+SELECT cart_id, COUNT(*) FROM orders GROUP BY cart_id HAVING COUNT(*) > 1;
+SELECT order_id, COUNT(*) FROM payments GROUP BY order_id HAVING COUNT(*) > 1;
+```
+
+Resolve any duplicates under an approved data-retention plan before running migrations; migrations are forward-only. Deploy the image only after taking the usual database and persistent-volume backups. Run migrations once, confirm `/api/version`, then exercise anonymous catalogue reads, authenticated checkout, CORS preflight, and public image retrieval. Preserve the existing release/automatic rollback procedure; do not assume the schema migrations can be rolled back, and validate old-binary compatibility against a restored copy before relying on binary rollback.
+
+The CI workflow publishes ARM64 images to GHCR. This README change does not push an image, alter the Raspberry Pi, change the live database, or edit live Nginx/Cloudflare configuration.
+
+## Angular integration
+
+Use the API base URL in an Angular environment configuration. Store the returned bearer token in the frontend's chosen secure session strategy and attach it to protected requests. For example:
+
+```typescript
+const headers = new HttpHeaders({
+  Authorization: `Bearer ${token}`,
+  'Content-Type': 'application/json',
+});
+
+this.http.get(`${apiBaseUrl}/users/me`, { headers });
+```
+
+Do not set `withCredentials`; CORS credentials are disabled. Configure both Vercel deployment origins in `CORS_ALLOWED_ORIGINS`. Browser uploads must use `FormData` with the `image` field and let the browser set the multipart `Content-Type` boundary. Treat price/amount values as decimal strings for display or use a decimal arithmetic library if client-side arithmetic is needed; the server remains authoritative.
+
+There is no OpenAPI generator currently wired into this Laravel for Rust application; this README is the maintained API reference.
+
+## Repository hygiene
+
+`.env` and other environment variants, build output, `node_modules`, IDE files, logs, database backups, and `storage/app/product-images/` are excluded from Git/Docker contexts. `package-lock.json` and `Cargo.lock` remain tracked for reproducible installs/builds.
 
 ## License
 
-Laravel for Rust is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+This project is distributed under the MIT license. See [LICENSE](./LICENSE).

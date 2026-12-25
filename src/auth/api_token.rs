@@ -32,7 +32,12 @@ impl RequestGuard for ApiTokenGuard {
             return Ok(None);
         };
 
-        if !token.expires_at.is_future() || !hash::check(secret, &token.token_hash).await {
+        if !token.expires_at.is_future() {
+            self.tokens.revoke(token.user_id, token.token_id).await?;
+            return Ok(None);
+        }
+
+        if !hash::check(secret, &token.token_hash).await {
             return Ok(None);
         }
 

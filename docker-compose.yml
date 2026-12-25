@@ -13,10 +13,21 @@ services:
       APP_ENV: ${APP_ENV:-local}
       APP_DEBUG: ${APP_DEBUG:-false}
       APP_URL: ${APP_URL:-http://localhost:8080}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:4200,http://localhost:4201}
+      API_TOKEN_TTL_HOURS: ${API_TOKEN_TTL_HOURS:-168}
+      ADMIN_TOKEN_TTL_HOURS: ${ADMIN_TOKEN_TTL_HOURS:-8}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      PRODUCT_IMAGE_STORAGE_PATH: /app/storage/app/product-images
+      PRODUCT_IMAGE_MAX_SIZE_MB: ${PRODUCT_IMAGE_MAX_SIZE_MB:-5}
+      PRODUCT_IMAGE_MAX_WIDTH: ${PRODUCT_IMAGE_MAX_WIDTH:-4096}
+      PRODUCT_IMAGE_MAX_HEIGHT: ${PRODUCT_IMAGE_MAX_HEIGHT:-4096}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8080}
       DB_CONNECTION: mysql
       DATABASE_URL: mysql://${MYSQL_USER:-rosy_app}:${MYSQL_PASSWORD:-rosy_local_password}@mysql:3306/${MYSQL_DATABASE:-laravelrosy}
       SERVER_HOST: 0.0.0.0
       SERVER_PORT: '8080'
+    volumes:
+      - ${PRODUCT_IMAGE_STORAGE_HOST_PATH:-./storage/app}:/app/storage/app
     command: ['sh', '-c', './rosy-backend migrate --force && exec ./rosy-backend']
 
   mysql:
