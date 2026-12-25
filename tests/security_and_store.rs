@@ -31,8 +31,10 @@ fn product_image_app() -> Application {
             "PRODUCT_IMAGE_STORAGE_PATH",
             product_image_directory().to_str().unwrap(),
         )
-        .with_env("PRODUCT_IMAGE_MAX_WIDTH", "1")
-        .with_env("PRODUCT_IMAGE_MAX_HEIGHT", "1")
+        .with_env("PRODUCT_IMAGE_MAX_INPUT_DIMENSION", "1")
+        .with_env("PRODUCT_IMAGE_MAX_DIMENSION", "1")
+        .with_env("PRODUCT_IMAGE_THUMBNAIL_DIMENSION", "1")
+        .with_env("PRODUCT_IMAGE_MAX_COUNT", "2")
         .with_env("PRODUCT_IMAGE_MAX_SIZE_MB", "1")
         .with_env("PUBLIC_BASE_URL", "https://rosy.example.com")
         .create()
@@ -230,13 +232,17 @@ async fn image_upload_is_admin_only_validated_replaceable_and_public(app: Applic
         .await;
     let admin_token = format!("Bearer {}", login.json()["token"].as_str().unwrap());
     let article = Article::factory().create().await.unwrap();
-    let route = format!("/api/articles/{}/image", article.id);
+    let route = format!("/api/articles/{}/images", article.id);
 
     app.post(&route)
         .header("authorization", &customer_token)
         .attach("image", Attachment::fake_image("image.png", 1, 1))
         .await
         .assert_status(403);
+    app.post(&route)
+        .attach("image", Attachment::fake_image("guest.png", 1, 1))
+        .await
+        .assert_status(401);
     app.post(&route)
         .header("authorization", &admin_token)
         .attach("image", Attachment::fake_image("too-large.png", 2, 1))
@@ -268,15 +274,22 @@ async fn image_upload_is_admin_only_validated_replaceable_and_public(app: Applic
         .header("authorization", &admin_token)
         .attach("image", Attachment::fake_image("product.png", 1, 1))
         .await;
-    first.assert_ok().assert_json_path_where("image_url", |url: String| {
+    first.assert_ok().assert_json_path_where("url", |url: String| {
         url.starts_with("https://rosy.example.com/api/images/products/")
     });
-    let first_url = first.json()["image_url"].as_str().unwrap().to_owned();
+    let first_id = first.json()["id"].as_u64().unwrap();
+    let first_url = first.json()["url"].as_str().unwrap().to_owned();
+    let first_thumbnail = first.json()["thumbnail_url"].as_str().unwrap().to_owned();
     let first_filename = first_url.rsplit('/').next().unwrap();
     app.get(format!("/api/images/products/{first_filename}"))
         .await
         .assert_ok()
-        .assert_header("content-type", "image/png");
+        .assert_header("content-type", "image/webp");
+    let thumbnail_filename = first_thumbnail.rsplit('/').next().unwrap();
+    app.get(format!("/api/images/products/{thumbnail_filename}"))
+        .await
+        .assert_ok()
+        .assert_header("content-type", "image/webp");
 
     let second = app
         .post(&route)
@@ -284,21 +297,79 @@ async fn image_upload_is_admin_only_validated_replaceable_and_public(app: Applic
         .attach("image", Attachment::fake_image("replacement.png", 1, 1))
         .await;
     second.assert_ok();
-    let second_url = second.json()["image_url"].as_str().unwrap().to_owned();
-    assert_ne!(first_url, second_url);
+    let second_id = second.json()["id"].as_u64().unwrap();
+    let second_url = second.json()["url"].as_str().unwrap().to_owned();
+    assert_ne!(first_id, second_id);
+    app.post(&route)
+        .header("authorization", &admin_token)
+        .attach("image", Attachment::fake_image("extra.png", 1, 1))
+        .await
+        .assert_status(422);
+    app.get(format!("/api/articles/{}/images", article.id))
+        .await
+        .assert_ok()
+        .assert_json_path("0.is_primary", true);
+    app.get(format!("/api/articles/{}", article.id))
+        .await
+        .assert_ok()
+        .assert_json_path("images.1.id", second_id);
+
+    app.patch(format!("{route}/{second_id}/primary"))
+        .header("authorization", &admin_token)
+        .json(json!({}))
+        .await
+        .assert_ok()
+        .assert_json_path("is_primary", true);
+    app.get(format!("/api/articles/{}", article.id))
+        .await
+        .assert_ok()
+        .assert_json_path("image_url", second_url.clone());
+
+    app.patch(format!("{route}/reorder"))
+        .header("authorization", &admin_token)
+        .json(json!({"image_ids":[second_id, first_id]}))
+        .await
+        .assert_ok()
+        .assert_json_path("0.id", second_id)
+        .assert_json_path("0.sort_order", 0);
+
+    let other_article = Article::factory().create().await.unwrap();
+    app.delete(format!("/api/articles/{}/images/{first_id}", other_article.id))
+        .header("authorization", &admin_token)
+        .await
+        .assert_not_found();
+
+    let replacement = app
+        .put(format!("{route}/{first_id}"))
+        .header("authorization", &admin_token)
+        .attach("image", Attachment::fake_image("new.png", 1, 1))
+        .await;
+    replacement.assert_ok();
+    assert_eq!(replacement.json()["id"].as_u64().unwrap(), first_id);
     app.get(format!("/api/images/products/{first_filename}"))
         .await
         .assert_not_found();
 
-    app.delete(&route)
+    app.delete(format!("{route}/{second_id}"))
         .header("authorization", &admin_token)
         .await
+        .assert_status(204);
+    app.get(format!("/api/articles/{}", article.id))
+        .await
         .assert_ok()
-        .assert_json_path("image_url", serde_json::Value::Null);
+        .assert_json_path("image_url", replacement.json()["url"].as_str().unwrap());
     let second_filename = second_url.rsplit('/').next().unwrap();
     app.get(format!("/api/images/products/{second_filename}"))
         .await
         .assert_not_found();
+    app.delete(format!("{route}/{first_id}"))
+        .header("authorization", &admin_token)
+        .await
+        .assert_status(204);
+    app.get(format!("/api/articles/{}", article.id))
+        .await
+        .assert_ok()
+        .assert_json_path("image_url", serde_json::Value::Null);
     assert_eq!(std::fs::read_dir(&directory).unwrap().count(), 0);
     std::fs::remove_dir_all(directory).unwrap();
 }

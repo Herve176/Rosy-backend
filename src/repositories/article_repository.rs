@@ -36,28 +36,33 @@ pub struct MySqlArticleRepository;
 
 impl ArticleRepository for MySqlArticleRepository {
     async fn list_all(&self) -> laravel::Result<Vec<Article>> {
-        Article::query().order_by(Article::id.desc()).get().await
+        Article::query()
+            .with(Article::images)
+            .order_by(Article::id.desc())
+            .get()
+            .await
     }
 
     async fn find_by_id(&self, id: u64) -> laravel::Result<Article> {
-        Article::find_or_fail(id).await
+        Article::query().with(Article::images).find_or_fail(id).await
     }
 
     async fn insert(&self, input: NewArticle) -> laravel::Result<Article> {
-        create!(Article {
+        let article = create!(Article {
             user_id: input.user_id,
             name: input.name,
             description: input.description,
             price: input.price,
             image_url: input.image_url,
         })
-        .await
+        .await?;
+        self.find_by_id(article.id).await
     }
 
     async fn update_by_id(&self, id: u64, input: ArticleChanges) -> laravel::Result<Article> {
         let mut article = Article::find_or_fail(id).await?;
         update!(article { ..input }).await?;
-        Ok(article)
+        self.find_by_id(article.id).await
     }
 
     async fn delete_by_id(&self, id: u64) -> laravel::Result<()> {

@@ -2925,6 +2925,7 @@ name = "rosy-backend"
 version = "0.1.0"
 dependencies = [
  "image",
+ "image-webp",
  "laravel-rust",
  "mimalloc",
  "serde",

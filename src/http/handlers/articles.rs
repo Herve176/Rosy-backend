@@ -1,15 +1,14 @@
+use crate::models::Article;
+use crate::models::ArticleImage;
+use crate::models::User;
+use crate::repositories::article_repository::{ArticleChanges, MySqlArticleRepository};
+use crate::services::article_service::ArticleService;
 use laravel::auth::Authenticated;
 use laravel::http::NoContent;
 use laravel::http::UploadedFile;
 use laravel::numeric::Decimal;
 use laravel::prelude::*;
 use laravel::validation::Sometimes;
-use std::path::Path;
-
-use crate::models::Article;
-use crate::models::User;
-use crate::repositories::article_repository::{ArticleChanges, MySqlArticleRepository};
-use crate::services::article_service::ArticleService;
 
 #[laravel::input]
 #[validate(anyone)]
@@ -42,6 +41,13 @@ pub struct PatchArticle {
 pub struct UploadArticleImage {
     #[validate(required, image)]
     pub image: UploadedFile,
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct ReorderArticleImages {
+    #[validate(required)]
+    pub image_ids: Vec<u64>,
 }
 
 fn service() -> ArticleService<MySqlArticleRepository> {
@@ -114,18 +120,55 @@ pub async fn delete_image(Params(id): Params<u64>) -> laravel::Result<Json<Artic
     Ok(Json(service().delete_image(id).await?))
 }
 
-pub async fn show_image(Params(filename): Params<String>) -> laravel::Result<laravel::http::File> {
-    if !crate::services::article_service::is_product_image_filename(&filename) {
-        return Err(laravel::abort_with(404, "Not found."));
-    }
+pub async fn images(Params(id): Params<u64>) -> laravel::Result<Json<Vec<ArticleImage>>> {
+    Ok(Json(crate::services::article_image_service::list(id).await?))
+}
 
-    let app_config = laravel::config();
-    let config = app_config.section::<crate::config::product_images::ProductImages>();
+pub async fn upload_gallery_image(
+    Params(id): Params<u64>,
+    Valid(input): Valid<UploadArticleImage>,
+) -> laravel::Result<Json<ArticleImage>> {
+    Ok(Json(
+        crate::services::article_image_service::upload(id, input.image).await?,
+    ))
+}
+
+pub async fn replace_gallery_image(
+    Params((id, image_id)): Params<(u64, u64)>,
+    Valid(input): Valid<UploadArticleImage>,
+) -> laravel::Result<Json<ArticleImage>> {
+    Ok(Json(
+        crate::services::article_image_service::replace(id, image_id, input.image).await?,
+    ))
+}
+
+pub async fn delete_gallery_image(Params((id, image_id)): Params<(u64, u64)>) -> laravel::Result<NoContent> {
+    crate::services::article_image_service::delete(id, image_id).await?;
+    Ok(NoContent)
+}
+
+pub async fn set_primary_image(Params((id, image_id)): Params<(u64, u64)>) -> laravel::Result<Json<ArticleImage>> {
+    Ok(Json(
+        crate::services::article_image_service::set_primary(id, image_id).await?,
+    ))
+}
+
+pub async fn reorder_images(
+    Params(id): Params<u64>,
+    Valid(input): Valid<ReorderArticleImages>,
+) -> laravel::Result<Json<Vec<ArticleImage>>> {
+    Ok(Json(
+        crate::services::article_image_service::reorder(id, input.image_ids).await?,
+    ))
+}
+
+pub async fn show_image(Params(filename): Params<String>) -> laravel::Result<laravel::http::File> {
+    let path = crate::services::article_image_service::file_path(&filename)?;
     let content_type = match filename.rsplit_once('.').map(|(_, extension)| extension) {
         Some("jpg") => "image/jpeg",
         Some("png") => "image/png",
         Some("webp") => "image/webp",
         _ => return Err(laravel::abort_with(404, "Not found.")),
     };
-    Ok(laravel::http::File::new(Path::new(&config.storage_path).join(filename)).content_type(content_type))
+    Ok(laravel::http::File::new(path).content_type(content_type))
 }

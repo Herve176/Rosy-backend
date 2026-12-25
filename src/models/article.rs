@@ -1,8 +1,9 @@
 // src/models/article.rs
-use laravel::model::{BelongsTo, Faker, IntoCreate, create, factory, model};
+use laravel::model::{BelongsTo, Faker, HasMany, IntoCreate, create, factory, model};
 use laravel::numeric::Decimal;
 use laravel::time::{Timestamp, ToSpan};
 
+use crate::models::ArticleImage;
 use crate::models::User;
 
 #[model]
@@ -18,6 +19,8 @@ pub struct Article {
     pub updated_at: Timestamp,
     #[belongs_to]
     pub user: BelongsTo<User>,
+    #[has_many]
+    pub images: HasMany<ArticleImage>,
 }
 
 #[factory(Article)]
