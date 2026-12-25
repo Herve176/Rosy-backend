@@ -42,5 +42,7 @@ jobs:
           tags: |
             ghcr.io/herve176/rosy-backend:latest
             ghcr.io/herve176/rosy-backend:${{ github.sha }}
+          labels: |
+            org.opencontainers.image.revision=${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
